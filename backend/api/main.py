@@ -1,4 +1,5 @@
 import asyncio
+import os
 import time
 from contextlib import asynccontextmanager
 from typing import Dict, Optional
@@ -14,10 +15,15 @@ from api.schemas import (
     ControllerAckRequest, CreateJunctionRequest
 )
 
-db = SQLitePersistence("factory_interlock.db")
+db = SQLitePersistence(os.environ.get("DATABASE_PATH", "factory_interlock.db"))
 controller = SimulatedControllerAdapter()
 engines: Dict[str, JunctionDomainEngine] = {}
 locks: Dict[str, asyncio.Lock] = {}
+cors_origins = [
+    origin.strip()
+    for origin in os.environ.get("CORS_ORIGINS", "*").split(",")
+    if origin.strip()
+]
 
 
 def _recover_or_seed_junctions():
@@ -82,7 +88,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )

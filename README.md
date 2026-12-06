@@ -41,7 +41,7 @@ Use separate terminals for the backend and frontend. Start the backend from its 
 ```powershell
 Set-Location .\backend
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install fastapi uvicorn pytest
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m uvicorn api.main:app --reload
 ```
 
@@ -53,7 +53,7 @@ The API listens at `http://localhost:8000`. FastAPI's interactive API documentat
 cd backend
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install fastapi uvicorn pytest
+python -m pip install -r requirements.txt
 python -m uvicorn api.main:app --reload
 ```
 
@@ -67,7 +67,7 @@ npm install
 npm run dev
 ```
 
-Vite prints the local dashboard URL, normally `http://localhost:5173`. The current frontend API URL is hard-coded to `http://localhost:8000/api` in `frontend/src/App.jsx`.
+Vite prints the local dashboard URL, normally `http://localhost:5173`. The frontend defaults to `http://localhost:8000/api`. To override it locally, copy `frontend/.env.example` to `frontend/.env.local` and set `VITE_API_BASE` to your backend URL.
 
 ### Tests and frontend checks
 
@@ -231,15 +231,44 @@ This is a basic single-process recovery strategy, not a transactional multi-inst
 - Live React dashboard, junction management, queue operations, controller controls, filters, and concurrent stress test.
 - Backend tests for core domain and adapter behavior.
 
-### Before a public deployment
+### Demo deployment: Vercel frontend + Render backend
 
-1. Make the frontend API base configurable with a Vite environment variable (for example, `VITE_API_BASE`).
-2. Deploy the FastAPI backend to a persistent Python service. Vercel can host the static frontend, but its serverless functions are not a drop-in host for this backend's long-running ticker, in-memory state, and local SQLite file.
-3. Use durable/shared persistence and coordination if more than one backend process or instance is needed.
-4. Restrict CORS, add authentication, and configure HTTPS before exposing the API.
-5. Add HTTP integration tests for routes, concurrent requests, and recovery behavior.
+Vercel is suitable for the static React frontend, but the FastAPI backend should run as a single, long-lived Python web service. Its background ticker, in-memory junction locks, and SQLite database are not a good fit for Vercel serverless functions.
 
-For a Vercel frontend, set the project root to `frontend`, use `npm run build`, and set the output directory to `dist`. This will not work with the current hard-coded `localhost` API URL until step 1 is completed and a reachable backend is deployed.
+#### 1. Deploy the backend on Render
+
+Create a **Web Service** from this GitHub repository and configure:
+
+- **Root Directory:** `backend`
+- **Build Command:** `pip install -r requirements.txt`
+- **Start Command:** `uvicorn api.main:app --host 0.0.0.0 --port $PORT`
+- **Health Check Path:** `/api/health`
+- **Instances:** one instance; do not scale horizontally
+
+Add a persistent disk mounted at `/var/data`, then set these environment variables:
+
+```text
+DATABASE_PATH=/var/data/factory_interlock.db
+CORS_ORIGINS=https://<your-vercel-domain>
+```
+
+`CORS_ORIGINS` is a comma-separated list of exact frontend origins (no `/api` path). You can add a Vercel preview origin if you need it. Keep the service to one instance because the engine and locks are process-local. A persistent disk may require a paid hosting plan; check the provider's current plan details.
+
+#### 2. Deploy the frontend on Vercel
+
+Import the same GitHub repository into Vercel and set:
+
+- **Root Directory:** `frontend`
+- **Framework Preset:** Vite
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`
+- **Environment Variable:** `VITE_API_BASE=https://<your-render-service>.onrender.com/api`
+
+Deploy, then use the Vercel production URL as the exact `CORS_ORIGINS` value in Render. If you change either host's environment variables, redeploy that service. Check the backend at `/api/health` and `/docs`, then open the Vercel site and confirm the API-backed dashboard loads.
+
+The `VITE_API_BASE` value is included in the public frontend bundle, so it must contain only the backend URL—never secrets. The API has no authentication; CORS is not an access-control mechanism. This deployment is for a simulated assessment demo only. Do not connect it to real industrial equipment or treat it as a production-safe control system.
+
+For production, add authentication and stronger access controls, validate the deployed environment, and add HTTP integration tests. Multi-instance hosting also requires shared persistence and cross-process coordination.
 
 ## AI and tool usage
 

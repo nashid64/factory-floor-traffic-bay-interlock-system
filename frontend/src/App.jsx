@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 
-const API_BASE = 'http://localhost:8000/api';
+const API_BASE = (import.meta.env.VITE_API_BASE || 'http://localhost:8000/api').replace(/\/+$/, '');
 
 const formatWaitTime = (waitSeconds) => {
   const totalSeconds = Math.max(0, Math.floor(waitSeconds));
